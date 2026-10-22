@@ -1,0 +1,19 @@
+# configs/baseline.yaml
+random_state: 42
+test_size: 0.2
+val_size: 0.2
+
+# Ссылаемся на данные, которые лежат в первой лабе
+data_path: ../lab-01-eda/notebooks/Fish.csv
+
+target: Weight
+numeric_features:
+  - Length1
+  - Length2
+  - Length3
+  - Height
+  - Width
+categorical_features:
+  - Species
+
+experiment_name: fishgrow-lab02

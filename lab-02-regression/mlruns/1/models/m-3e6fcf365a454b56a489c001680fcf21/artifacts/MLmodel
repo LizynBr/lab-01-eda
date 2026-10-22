@@ -1,0 +1,24 @@
+artifact_path: file:C:/ktp/ml/lab-02-regression/mlruns/1/models/m-3e6fcf365a454b56a489c001680fcf21/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.skops
+    predict_fn: predict
+    python_version: 3.13.15
+  sklearn:
+    code: null
+    pickled_model: model.skops
+    serialization_format: skops
+    sklearn_version: 1.9.1
+    skops_trusted_types:
+    - numpy.dtype
+mlflow_version: 3.17.2
+model_id: m-3e6fcf365a454b56a489c001680fcf21
+model_size_bytes: 172713
+model_uuid: m-3e6fcf365a454b56a489c001680fcf21
+prompts: null
+run_id: a88daea38ba443a9a7338aed1d9c0f83
+utc_time_created: '2026-10-21 11:26:46.806192'
