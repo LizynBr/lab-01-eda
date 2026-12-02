@@ -138,7 +138,8 @@ def choose_examples(assessments):
     return selected
 
 
-def report(assessments, experiments, rows):
+def report(assessments, experiments, rows, source_commit):
+    demo = "Связь: case-demo@example.invalid. Полис DEMO-000000."
     lines = [
         "# Лабораторная №4. Обезличивание медицинских текстов",
         "",
@@ -198,6 +199,9 @@ def report(assessments, experiments, rows):
             lines.append(f"| {label} | " + " | ".join(str(confusion[label, other])
                                                         for other in labels) + " |")
     lines += ["", "## Галерея обезличенных ошибок", "", *choose_examples(assessments),
+              "", "## Пример маскирования", "",
+              f"- До замены: `{demo}`",
+              f"- После замены: `{mask(demo, rules(demo))}`",
               "", "## Воспроизводимость", "",
               "Контрольные точки, параметры AdamW, seed и длина окна указаны "
               "в [конфигурации](../configs/models.json). Выбрана эпоха с максимальным "
@@ -218,6 +222,8 @@ def report(assessments, experiments, rows):
     corpus = Path("data/corpus.jsonl")
     if corpus.exists():
         lines += ["", f"SHA-256 корпуса: `{hashlib.sha256(corpus.read_bytes()).hexdigest()}`."]
+    if source_commit:
+        lines += ["", f"Коммит кода и конфигурации эксперимента: `{source_commit}`."]
     scibert = assessments["scibert"][0]
     rubert = assessments["rubert"][0]
     lines += ["", "## Выводы и ограничения", "",
@@ -241,6 +247,7 @@ def report(assessments, experiments, rows):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--rules-only", action="store_true")
+    parser.add_argument("--source-commit")
     args = parser.parse_args()
     rows = [row for row in build() if row["split"] == "test"]
     assessments = {"rules": assess(rows, "rules", None, tuple(RULES))}
@@ -250,4 +257,4 @@ if __name__ == "__main__":
         experiments = {name: json.loads(Path(f"runs/{name}.json").read_text(encoding="utf-8"))
                        for name in ("scibert", "rubert")}
         assessments.update({name: assess(rows, name, result) for name, result in experiments.items()})
-        report(assessments, experiments, rows)
+        report(assessments, experiments, rows, args.source_commit)

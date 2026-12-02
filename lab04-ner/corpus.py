@@ -24,6 +24,9 @@ NEGATIVES = (
     "Давление 120/80. Через {0} минут повторить измерение.",
     "Концентрация {0} мг/л. Рекомендовано наблюдение.",
 )
+SURNAMES = ("Учебнов", "Примерова", "Макетова-Схемина", "Образцов",
+            "Черновикова", "Шаблонцев", "Условникова", "Пробнов")
+GIVEN_NAMES = ("Тестим", "Вымышлен", "Заготова", "Демон", "Эскизия", "Схемир")
 
 
 def build():
@@ -33,18 +36,19 @@ def build():
     records = []
     for index, group in enumerate(groups):
         split = "train" if index < 32 else "validation" if index < 40 else "test"
-        surname = ("Учебнов", "Примерова", "Макетова-Схемина", "Образцов")[group % 4]
+        surname = SURNAMES[group % len(SURNAMES)]
+        given = GIVEN_NAMES[group // len(SURNAMES)]
+        initial = given[0]
         for variant in range(3):
-            number = group * 3 + variant
-            name = (f"{surname} Тестим", f"{surname} Т. М.", f"Т.\nМ. {surname}")[variant]
+            name = (f"{surname} {given} Макетович", f"{surname} {initial}. М.",
+                    f"{initial}.\nМ. {surname}")[variant]
             date = (f"{group % 28 + 1:02d}.03.2026", f"2026-04-{group % 28 + 1:02d}",
                     f"{group % 28 + 1} мая 2026 г.")[variant]
-            phone = (f"+1 202 555 {100 + number % 100:04d}",
-                     f"+1 (202) 555-{100 + number % 100:04d}",
-                     f"202-555-{100 + number % 100:04d}")[variant]
-            email = f"case-{number:03d}@example.invalid"
-            identifier = (f"полис DEMO-{number:06d}", f"код: SIM-{number:06d}",
-                          f"полис\nDEMO-{number:06d}")[variant]
+            phone = (f"+1 202 555 {100 + group:04d}", f"+1 (202) 555-{100 + group:04d}",
+                     f"202-555-{100 + group:04d}")[variant]
+            email = f"case-{group:03d}@example.invalid"
+            identifier = (f"полис DEMO-{group:06d}", f"код: SIM-{group:06d}",
+                          f"полис\nDEMO-{group:06d}")[variant]
             place = ("пос. Макетный", "в Учебнограде", "из Тестово-Северного")[variant]
             organization = ("ГБУЗ «Учебная больница»", "ГБУЗ «Макетный центр»",
                             "НИИ «Синтетика»")[variant]

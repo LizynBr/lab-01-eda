@@ -13,7 +13,7 @@ os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 import numpy as np
 import torch
 import transformers
-from transformers import AutoModelForTokenClassification, AutoTokenizer
+from transformers import AutoModelForTokenClassification, BertTokenizerFast
 
 from corpus import build
 from ner import TAGS, align, counts, decode, summarize
@@ -69,7 +69,8 @@ def run(name):
     validation = [row for row in rows if row["split"] == "validation"]
     test = [row for row in rows if row["split"] == "test"]
     source = Path("runs/models") / name
-    tokenizer = AutoTokenizer.from_pretrained(source, use_fast=True, local_files_only=True)
+    tokenizer = BertTokenizerFast(vocab_file=str(source / "vocab.txt"),
+                                  do_lower_case=experiment["do_lower_case"])
     model = AutoModelForTokenClassification.from_pretrained(
         source, local_files_only=True, id2label=dict(enumerate(TAGS)),
         label2id={tag: i for i, tag in enumerate(TAGS)}
