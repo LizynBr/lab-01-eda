@@ -5,7 +5,7 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from corpus import LABELS, SEED, build
+from corpus import LABELS, SEED, build, clinical_probes
 from ner import RULES, counts, mask, rules, summarize
 
 
@@ -75,6 +75,8 @@ def show(scores):
 def gallery_line(model, example):
     row, kind, expected, actual, truncated, split = example
     details = []
+    if row["id"].startswith("probe-"):
+        details.append("диагностическая запись вне итоговой выборки")
     if truncated:
         details.append("текст обрезан по контекстному окну")
     if split:
@@ -106,8 +108,16 @@ def gallery_line(model, example):
             f"Эталон: `{expected}`, прогноз: `{actual}`. {excerpt}")
 
 
-def choose_examples(assessments):
+def choose_examples(assessments, experiments):
     choices = [(name, item) for name, result in assessments.items() for item in result[3]]
+    for name, result in experiments.items():
+        for row in clinical_probes():
+            probe = result.get("probe_predictions", {}).get(row["id"])
+            if probe is None:
+                continue
+            for span in probe["spans"]:
+                choices.append((name, (row, "ложное срабатывание", None,
+                                       tuple(span), probe["truncated"], False)))
     predicates = (
         lambda name, item: item[4],
         lambda name, item: item[1] == "тип",
@@ -198,7 +208,7 @@ def report(assessments, experiments, rows, source_commit):
         for label in labels:
             lines.append(f"| {label} | " + " | ".join(str(confusion[label, other])
                                                         for other in labels) + " |")
-    lines += ["", "## Галерея обезличенных ошибок", "", *choose_examples(assessments),
+    lines += ["", "## Галерея обезличенных ошибок", "", *choose_examples(assessments, experiments),
               "", "## Пример маскирования", "",
               f"- До замены: `{demo}`",
               f"- После замены: `{mask(demo, rules(demo))}`",

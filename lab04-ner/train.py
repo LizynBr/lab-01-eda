@@ -15,9 +15,8 @@ import torch
 import transformers
 from transformers import AutoModelForTokenClassification, BertTokenizerFast
 
-from corpus import build
+from corpus import build, clinical_probes
 from ner import TAGS, align, counts, decode, summarize
-
 
 def batches(rows, tokenizer, settings):
     size = settings["batch_size"]
@@ -112,7 +111,9 @@ def run(name):
             best_weights = {key: value.detach().clone() for key, value in parameters.items()}
     model.load_state_dict(best_weights, strict=False)
     predictions, accuracy = predict(model, test, tokenizer, settings)
+    probe_predictions, _ = predict(model, clinical_probes(), tokenizer, settings)
     result = {"predictions": predictions, "token_accuracy": accuracy, "log": log,
+              "probe_predictions": probe_predictions,
               "selected_epoch": best_epoch, "seconds": time.monotonic() - started,
               "environment": {"python": platform.python_version(), "os": platform.platform(),
                               "torch": torch.__version__, "numpy": np.__version__,

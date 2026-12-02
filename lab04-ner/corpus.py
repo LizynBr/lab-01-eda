@@ -27,6 +27,12 @@ NEGATIVES = (
 SURNAMES = ("Учебнов", "Примерова", "Макетова-Схемина", "Образцов",
             "Черновикова", "Шаблонцев", "Условникова", "Пробнов")
 GIVEN_NAMES = ("Тестим", "Вымышлен", "Заготова", "Демон", "Эскизия", "Схемир")
+PROBE_TEXTS = (
+    "Для контроля выполнена проба Макетова-Схемина.",
+    "При обследовании проверен рефлекс Шаблонцева.",
+    "После ангиографии измерили пульс.",
+    "По шкале боли 87 из 100. Повторить измерение через 21 минуту.",
+)
 
 
 def build():
@@ -94,6 +100,15 @@ def tokenize(text, entities):
         tags[first] = f"B-{label}"
         tags[first + 1:last + 1] = [f"I-{label}"] * (last - first)
     return [match.group() for match in matches], offsets, tags
+
+
+def clinical_probes():
+    rows = []
+    for index, text in enumerate(PROBE_TEXTS, 1):
+        words, offsets, tags = tokenize(text, [])
+        rows.append(dict(id=f"probe-{index}", text=text, words=words, offsets=offsets,
+                         tags=tags, entities=[]))
+    return rows
 
 
 if __name__ == "__main__":
