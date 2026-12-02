@@ -95,6 +95,8 @@ def gallery_line(model, example):
     rule_spans = rules(row["text"])
     if model != "rules" and expected in rule_spans and expected != actual:
         details.append("правило нашло эталонный диапазон, модель его не восстановила")
+    if model == "rules" and expected and "SIM-" in row["text"][expected[0]:expected[1]]:
+        details.append("вариант SIM не входит в шаблон полиса DEMO")
     reason = f" ({', '.join(details)})" if details else ""
     spans = list(map(tuple, row["entities"]))
     if actual:
@@ -144,6 +146,7 @@ def choose_examples(assessments, experiments):
 
     for matches in predicates:
         select(matches, len(selected) + 1)
+    select(lambda name, item: name == "rubert", min(12, len(selected) + 3))
     select(lambda name, item: True, 12)
     return selected
 
