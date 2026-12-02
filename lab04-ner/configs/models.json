@@ -1,0 +1,5 @@
+{
+  "scibert": {"model": "allenai/scibert_scivocab_uncased", "revision": "24f92d32b1bfb0bcaf9ab193ff3ad01e87732fc1", "weights_sha256": "e492944d88ac97dee6baa547671d3c526a3d067676883efb058311f4e5882e1a", "epochs": 4, "train_layers": 0},
+  "rubert": {"model": "DeepPavlov/rubert-base-cased", "revision": "4036cab694767a299f2b9e6492909664d9414229", "weights_sha256": "e5691c9cb13c98d396ae2e584f4d01a098fc9416a882425ece4359b807730890", "epochs": 5, "train_layers": 2},
+  "settings": {"seed": 42, "batch_size": 8, "learning_rate": 0.0005, "encoder_learning_rate": 0.00005, "weight_decay": 0.01, "max_length": 128, "cpu_threads": 6, "selection_metric": "validation_entity_micro_f1"}
+}
