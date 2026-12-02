@@ -72,6 +72,9 @@ def show(scores):
     return " | ".join(f"{scores[key]:.4f}" for key in ("precision", "recall", "f1"))
 
 
+METHOD_NAMES = {"rules": "Правила", "scibert": "SciBERT", "rubert": "RuBERT"}
+
+
 def gallery_line(model, example):
     row, kind, expected, actual, truncated, split = example
     details = []
@@ -97,7 +100,6 @@ def gallery_line(model, example):
         details.append("правило нашло эталонный диапазон, модель его не восстановила")
     if model == "rules" and expected and "SIM-" in row["text"][expected[0]:expected[1]]:
         details.append("вариант SIM не входит в шаблон полиса DEMO")
-    reason = f" ({', '.join(details)})" if details else ""
     spans = list(map(tuple, row["entities"]))
     if actual:
         spans.append(actual)
@@ -106,8 +108,14 @@ def gallery_line(model, example):
     if len(excerpt) > 320:
         excerpt = "… " + excerpt[-240:] if anchor > 200 else excerpt[:240] + " …"
     excerpt = excerpt.replace("\n", " ↵ ")
-    return (f"- **{model}, {row['id']} — {kind}**{reason}. "
-            f"Эталон: `{expected}`, прогноз: `{actual}`. {excerpt}")
+    expected_display = f"`{expected[2]} [{expected[0]}, {expected[1]})`" if expected else "—"
+    actual_display = f"`{actual[2]} [{actual[0]}, {actual[1]})`" if actual else "—"
+    reason = ", ".join(details)
+    if reason:
+        reason = "<br>\n  " + reason[0].upper() + reason[1:] + "."
+    return (f"- **{METHOD_NAMES[model]}, `{row['id']}` — {kind}**<br>\n"
+            f"  Эталон {expected_display} · прогноз {actual_display}{reason}\n\n"
+            f"  > {excerpt}")
 
 
 def choose_examples(assessments, experiments):
@@ -153,65 +161,113 @@ def choose_examples(assessments, experiments):
 
 def report(assessments, experiments, rows, source_commit):
     demo = "Связь: case-demo@example.invalid. Полис DEMO-000000."
+    scibert = assessments["scibert"][0]
+    rubert = assessments["rubert"][0]
+    shared = {"rules": assessments["rules"][0]["micro"]}
+    shared.update({name: assess(rows, name, result, tuple(RULES))[0]["micro"]
+                   for name, result in experiments.items()})
     lines = [
-        "# Лабораторная №4. Обезличивание медицинских текстов",
+        "# Лабораторная № 4. Обезличивание медицинских текстов",
         "",
-        "Задача состоит в восстановлении типа и символьных границ сущностей. "
-        "Положение начала включается, положение конца исключается. "
-        "TP требует полного совпадения типа и обеих границ. Остальные эталоны считаются FN, "
-        "остальные предсказания — FP.",
+        "> **Главный результат.** По восьми классам micro F1 RuBERT составил "
+        f"**{rubert['micro']['f1']:.4f}**, SciBERT — **{scibert['micro']['f1']:.4f}**. "
+        "Обе модели оценивались на одном синтетическом тесте.",
         "",
-        "Корпус содержит 192 придуманные записи, включая 48 отрицательных и 144 примера "
-        "каждого класса. Группы синтетических пациентов распределены в пропорции 32/8/8 "
-        "между обучением, валидацией и тестированием. Обе модели используют одинаковый тест "
-        "из 32 записей. Правила оценены отдельно на трёх поддерживаемых классах.",
+        "[Данные и метод](#данные-и-метод) · [Результаты](#результаты) · "
+        "[Разбор ошибок](#разбор-ошибок) · [Воспроизводимость](#воспроизводимость)",
         "",
-        "BIO-разметка берётся с первого подтокена каждого слова. Остальные подтокены, "
-        "специальные токены и дополнение игнорируются при вычислении потерь и token accuracy. "
-        "Границы сущностей восстанавливаются по позициям исходных слов. "
-        "При обрезании тестовых записей невидимые сущности входят в FN.",
+        "## Данные и метод",
         "",
-        "## Сводка",
+        "Задача — найти фрагменты с персональными сведениями, определить их тип и "
+        "заменить их маркерами. Корпус содержит **192 придуманные записи**, из них 48 "
+        "без сущностей. На каждый из восьми классов приходится 144 примера. "
+        "Реальные записи и идентификаторы не использовались.",
         "",
-        "| Метод | Усреднение | Precision | Recall | F1 | 95% ДИ micro F1 | Token accuracy |",
-        "|---|---|---:|---:|---:|---|---:|",
+        "| Раздел | Синтетические пациенты | Записи |",
+        "|---|---:|---:|",
+        "| Обучение | 32 | 128 |",
+        "| Валидация | 8 | 32 |",
+        "| Тест | 8 | 32 |",
+        "",
+        "Варианты записи одного пациента принадлежат одному разделу. В SciBERT "
+        "обучался классификатор токенов. В RuBERT также дообучались два последних "
+        "блока энкодера. Правила охватывают телефон, почту и один формат идентификатора.",
+        "",
+        "В BIO-разметке `B` обозначает начало сущности, `I` — продолжение, "
+        "`O` — токен вне сущности. Оценивается первый подтокен каждого слова. "
+        "Остальные подтокены, специальные токены и заполнение получают метку `−100` "
+        "и исключаются из потерь и токенной точности. Границы берутся из исходного текста. "
+        "Сущности за пределами контекстного окна учитываются как пропуски.",
+        "",
+        "## Результаты",
+        "",
+        "### Сравнение на трёх общих классах",
+        "",
+        "Почта, телефон и идентификатор входят в область оценки всех трёх методов.",
+        "",
+        "| Метод | Точность | Полнота | Micro F1 |",
+        "|---|---:|---:|---:|",
+    ]
+    for name, metrics in shared.items():
+        lines.append(f"| {METHOD_NAMES[name]} | {show(metrics)} |")
+    lines += [
+        "",
+        "### Оценка в пределах возможностей каждого метода",
+        "",
+        "Для правил учтены три класса, для моделей — все восемь. Совпадение засчитывается, "
+        "когда верны тип сущности, её начало и конец. **Точность** — доля верных среди "
+        "предсказанных сущностей. **Полнота** — доля найденных среди эталонных. "
+        "**F1** — гармоническое среднее точности и полноты. Micro объединяет "
+        "сущности всех классов, macro даёт одинаковый вес каждому классу.",
+        "",
+        "| Метод | Классы | Усреднение | Точность | Полнота | F1 | 95% ДИ для micro F1 | Токенная точность |",
+        "|---|---:|---|---:|---:|---:|---|---:|",
     ]
     for name, (metrics, interval, _, _) in assessments.items():
         extra = f"{experiments[name]['token_accuracy']:.4f}" if name in experiments else "—"
-        lines += [f"| {name} | micro | {show(metrics['micro'])} | "
-                  f"[{interval[0]:.4f}; {interval[1]:.4f}] | {extra} |",
-                  f"| {name} | macro | {show(metrics['macro'])} | — | — |"]
-    lines += ["", "Интервал получен по 1000 повторным выборкам тестовых групп с возвращением.",
-              "", "Сравнение на общем множестве классов (почта, телефон и идентификатор).",
-              "", "| Метод | Micro precision | Micro recall | Micro F1 |",
-              "|---|---:|---:|---:|",
-              f"| rules | {show(assessments['rules'][0]['micro'])} |"]
-    for name, result in experiments.items():
-        metrics = assess(rows, name, result, tuple(RULES))[0]
-        lines.append(f"| {name} | {show(metrics['micro'])} |")
+        method, size = METHOD_NAMES[name], len(metrics["classes"])
+        lines += [f"| {method} | {size} | micro | {show(metrics['micro'])} | "
+                  f"{interval[0]:.4f}–{interval[1]:.4f} | {extra} |",
+                  f"| {method} | {size} | macro | {show(metrics['macro'])} | — | — |"]
+    lines += ["", "95%-й доверительный интервал рассчитан по 1000 повторным выборкам "
+              "тестовых групп с возвращением. Токенная точность приведена для справки.",
+              "", "### Где остаются пропуски", "",
+              "В тесте по 24 эталонные сущности каждого класса. **FN** — число сущностей, "
+              "для которых нет точного совпадения, включая ошибки типа и границ. "
+              "Прочерк означает, что класс вне области правил.", "",
+              "| Класс | Правила, FN | SciBERT, FN | RuBERT, FN |",
+              "|---|---:|---:|---:|"]
+    for label in LABELS:
+        values = [str(result[0]["classes"].get(label, {}).get("missed", "—"))
+                  for result in assessments.values()]
+        lines.append(f"| {label} | " + " | ".join(values) + " |")
     lines += [
-              "", "## Поклассовая оценка", "",
-              "| Метод | Класс | Precision | Recall | F1 | FN |",
-              "|---|---|---:|---:|---:|---:|"]
+        "", "<details>", "<summary>Полные поклассовые метрики</summary>", "",
+        "| Метод | Класс | Точность | Полнота | F1 | FN |",
+        "|---|---|---:|---:|---:|---:|"]
     for name, (metrics, _, _, _) in assessments.items():
-        for label in LABELS:
-            if label in metrics["classes"]:
-                row = metrics["classes"][label]
-                lines.append(f"| {name} | {label} | {show(row)} | {row['missed']} |")
-            else:
-                lines.append(f"| {name} | {label} | — | — | — | — |")
+        for label, row in metrics["classes"].items():
+            lines.append(f"| {METHOD_NAMES[name]} | {label} | {show(row)} | {row['missed']} |")
+    lines += ["", "</details>", "", "## Разбор ошибок", "",
+              "В матрицах строки — эталонные типы, столбцы — предсказанные. "
+              "Неточные пары сопоставлены по наибольшему пересечению. Поэтому диагональ "
+              "может включать правильный тип с ошибочными границами. ∅ означает отсутствие пары."]
     for name, (metrics, _, confusion, examples) in assessments.items():
         labels = [*metrics["classes"], "∅"]
-        lines += ["", f"## Матрица ошибок {name}", "",
-                  "Строки обозначают эталон, столбцы — прогноз. Знак ∅ означает отсутствие "
-                  "пары. Неточные предсказания сопоставлены по наибольшему пересечению. "
-                  f"Ошибок границ: {sum(item[1] == 'границы' for item in examples)}.", "",
+        boundary_errors = sum(item[1] == "границы" for item in examples)
+        lines += ["", "<details>",
+                  f"<summary>Матрица ошибок · {METHOD_NAMES[name]} "
+                  f"· ошибок границ {boundary_errors}</summary>", "",
                   "| Эталон / прогноз | " + " | ".join(labels) + " |",
                   "|---|" + "---:|" * len(labels)]
         for label in labels:
             lines.append(f"| {label} | " + " | ".join(str(confusion[label, other])
                                                         for other in labels) + " |")
-    lines += ["", "## Галерея обезличенных ошибок", "", *choose_examples(assessments, experiments),
+        lines += ["", "</details>"]
+    lines += ["", "### 12 обезличенных примеров", "",
+              "Диапазоны указаны как `[начало, конец)` в символах исходного текста. "
+              "Прочерк обозначает отсутствие сущности. Фрагменты ниже замаскированы.",
+              "", "\n\n".join(choose_examples(assessments, experiments)),
               "", "## Пример маскирования", "",
               f"- До замены: `{demo}`",
               f"- После замены: `{mask(demo, rules(demo))}`",
@@ -225,28 +281,25 @@ def report(assessments, experiments, rows, source_commit):
               "|---|---:|---:|---:|"]
     for name, result in experiments.items():
         for row in result["log"]:
-            lines.append(f"| {name} | {row['epoch']} | {row['train_loss']:.4f} | "
+            epoch = f"**{row['epoch']}**" if row["epoch"] == result["selected_epoch"] else row["epoch"]
+            lines.append(f"| {METHOD_NAMES[name]} | {epoch} | {row['train_loss']:.4f} | "
                          f"{row['validation_entity_micro_f1']:.4f} |")
     for name, result in experiments.items():
         environment = ", ".join(f"{key} {value}" for key, value in result["environment"].items())
         lines.append("")
-        lines.append(f"- {name}: эпоха {result['selected_epoch']}, {result['seconds']:.1f} с. "
+        lines.append(f"- {METHOD_NAMES[name]} выбрал эпоху {result['selected_epoch']}. "
+                     f"Запуск занял {result['seconds']:.1f} с. "
                      f"Окружение: {environment}.")
     corpus = Path("data/corpus.jsonl")
     if corpus.exists():
         lines += ["", f"SHA-256 корпуса: `{hashlib.sha256(corpus.read_bytes()).hexdigest()}`."]
     if source_commit:
         lines += ["", f"Коммит кода и конфигурации эксперимента: `{source_commit}`."]
-    scibert = assessments["scibert"][0]
-    rubert = assessments["rubert"][0]
     lines += ["", "## Выводы и ограничения", "",
-              f"По восьми классам micro F1 составил {scibert['micro']['f1']:.4f} у SciBERT "
-              f"и {rubert['micro']['f1']:.4f} у RuBERT. "
-              f"SciBERT пропустил {scibert['classes']['ИДЕНТИФИКАТОР']['missed']} идентификаторов "
-              f"и {scibert['classes']['ТЕЛЕФОН']['missed']} телефонов, RuBERT — "
-              f"{rubert['classes']['ИДЕНТИФИКАТОР']['missed']} идентификаторов и "
-              f"{rubert['classes']['ТЕЛЕФОН']['missed']} телефонов. Правила дали ноль пропусков "
-              "почты и телефона, а все восемь пропущенных ими идентификаторов имеют формат SIM.",
+              "RuBERT точнее восстановил русскоязычные сущности в этом эксперименте. "
+              "Его наиболее сложным классом оказалось имя. Длинные записи выявили "
+              "ограничение общего для моделей окна в 128 подтокенов. Правила нашли всю "
+              "почту и телефоны, а восемь пропусков идентификаторов пришлись на формат `SIM`.",
               "",
               "SciBERT обучен на англоязычных научных текстах. Русские слова могут "
               "распадаться на несколько фрагментов или превращаться в неизвестный токен. "
